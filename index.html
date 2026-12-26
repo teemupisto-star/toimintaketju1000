@@ -1,11 +1,10 @@
 html_content = """<!--
   =====================================================================
   © 2026 Teemu Pisto. Kaikki oikeudet pidätetään / All rights reserved.
-  Tämän simulaattorin koodin, rakenteen ja opetusmateriaalin luvaton
-  kopiointi, muokkaaminen tai kaupallinen jakelu on kielletty ilman
-  tekijän kirjallista lupaa.
-  Unauthorized copying, modification, or commercial redistribution
-  of this simulator's source code and educational content is prohibited.
+  Sallittu opetuskäyttöön. Luvaton kaupallinen jakelu ja kopiointi
+  ilman tekijän lupaa on kielletty.
+  Permitted for educational use. Unauthorized commercial redistribution
+  and copying without the author's permission is prohibited.
   =====================================================================
 -->
 <!DOCTYPE html>
@@ -14,7 +13,7 @@ html_content = """<!--
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="author" content="Teemu Pisto">
-<meta name="copyright" content="© 2026 Teemu Pisto. All rights reserved.">
+<meta name="copyright" content="© 2026 Teemu Pisto. Permitted for educational use.">
 <title>NFC-kaivinkone: 6 solmun toimintaketjumalli</title>
 <style>
   :root {
@@ -537,8 +536,8 @@ const I18N = {
     stateStuckHigh: 'Jumissa korkea',
     stateNormal: 'Normaali',
     refLabel: 'Terve ohje:',
-    footer: '© 2026 Teemu Pisto. Kaikki oikeudet pidätetään. Luvaton kopiointi ja jakelu kielletty.',
-    copyBlocked: 'Sisältö on tekijänoikeussuojattu — kopiointi on estetty.'
+    footer: '© 2026 Teemu Pisto. Sallittu opetuskäyttöön. Luvaton kaupallinen jakelu ja kopiointi kielletty.',
+    copyBlocked: 'Sisältö on tekijänoikeussuojattu (sallittu opetuskäyttöön) — kopiointi on estetty.'
   },
   en: {
     pageTitle: 'NFC Excavator: 6-Node Functional Chain Model',
@@ -589,8 +588,8 @@ const I18N = {
     stateStuckHigh: 'Stuck High',
     stateNormal: 'Normal',
     refLabel: 'Healthy ref:',
-    footer: '© 2026 Teemu Pisto. All rights reserved. Unauthorized copying and redistribution prohibited.',
-    copyBlocked: 'Content is protected by copyright — copying is disabled.'
+    footer: '© 2026 Teemu Pisto. Permitted for educational use. Unauthorized commercial redistribution and copying prohibited.',
+    copyBlocked: 'Content is protected by copyright (educational use permitted) — copying is disabled.'
   }
 };
 
@@ -633,8 +632,8 @@ const FAULTS = [
 ];
 
 let state = {
-  lang: 'fi', // 'fi' | 'en'
-  mode: 'train', // 'train' | 'blind'
+  lang: 'fi',
+  mode: 'train',
   fault: '1A',
   joy: 100,
   load: 165,
@@ -643,7 +642,6 @@ let state = {
   probed: { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false }
 };
 
-// Yksinkertaistetut solmufunktiot (puhdas kausaalinen ketju)
 function calcPilot(joy) {
   return {
     joy,
@@ -1056,7 +1054,6 @@ function renderAll() {
     t.cycleSummary(actual.relief.cycleP1, actual.relief.cycleP2, actual.eng.rpm);
 }
 
-// Kielenvaihtopainikkeet
 document.getElementById('btn-lang-fi').onclick = () => {
   state.lang = 'fi';
   document.getElementById('guess-feedback').textContent = '';
@@ -1068,7 +1065,6 @@ document.getElementById('btn-lang-en').onclick = () => {
   renderAll();
 };
 
-// Muut tapahtumankuuntelijat
 document.getElementById('ctrl-joy').oninput = e => { state.joy = +e.target.value; renderAll(); };
 document.getElementById('ctrl-load').oninput = e => { state.load = +e.target.value; renderAll(); };
 document.getElementById('ctrl-rv').oninput = e => { state.rv = +e.target.value; renderAll(); };
@@ -1150,4 +1146,4 @@ renderAll();
 with open("nfc_toimintaketju_prototyyppi.html", "w", encoding="utf-8") as f:
     f.write(html_content)
 
-print("Updated nfc_toimintaketju_prototyyppi.html successfully.")
+print("Clean file saved successfully.")

@@ -1,8 +1,20 @@
+html_content = """<!--
+  =====================================================================
+  © 2026 Teemu Pisto. Kaikki oikeudet pidätetään / All rights reserved.
+  Tämän simulaattorin koodin, rakenteen ja opetusmateriaalin luvaton
+  kopiointi, muokkaaminen tai kaupallinen jakelu on kielletty ilman
+  tekijän kirjallista lupaa.
+  Unauthorized copying, modification, or commercial redistribution
+  of this simulator's source code and educational content is prohibited.
+  =====================================================================
+-->
 <!DOCTYPE html>
 <html lang="fi">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="author" content="Teemu Pisto">
+<meta name="copyright" content="© 2026 Teemu Pisto. All rights reserved.">
 <title>NFC-kaivinkone: 6 solmun toimintaketjumalli</title>
 <style>
   :root {
@@ -19,7 +31,13 @@
     --red: #ef4444;
     --neutral: #475569;
   }
-  * { box-sizing: border-box; }
+  * {
+    box-sizing: border-box;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+  }
   body {
     margin: 0;
     font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -47,10 +65,20 @@
     font-size: 0.85rem;
     color: var(--muted);
   }
-  .mode-switch {
+  .header-controls {
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 12px;
     align-items: center;
+  }
+  .mode-switch, .lang-switch {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .lang-switch {
+    border-right: 1px solid var(--border);
+    padding-right: 12px;
   }
   button {
     cursor: pointer;
@@ -69,6 +97,15 @@
     border-color: var(--orange);
     color: #fff;
   }
+  button.lang-btn {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+  button.lang-btn.active {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: #fff;
+  }
   button.fault-btn.active {
     background: var(--red);
     border-color: var(--red);
@@ -81,7 +118,7 @@
   main {
     max-width: 1380px;
     margin: 0 auto;
-    padding: 16px 20px 40px;
+    padding: 16px 20px 24px;
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -220,6 +257,7 @@
   }
   @media (max-width: 900px) {
     .bottom-grid { grid-template-columns: 1fr; }
+    .lang-switch { border-right: none; padding-right: 0; }
   }
   canvas {
     width: 100%;
@@ -231,6 +269,7 @@
   }
   .legend {
     display: flex;
+    flex-wrap: wrap;
     gap: 14px;
     font-size: 0.8rem;
     margin-top: 6px;
@@ -278,18 +317,49 @@
     background: linear-gradient(90deg, var(--green), var(--yellow), var(--orange), var(--red));
     transition: width 0.25s;
   }
+  footer {
+    text-align: center;
+    padding: 14px 20px 28px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    background: rgba(19, 30, 51, 0.5);
+  }
+  #copy-toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--red);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    z-index: 9999;
+  }
+  #copy-toast.show { opacity: 1; }
 </style>
 </head>
 <body>
 <header>
   <div>
-    <h1>NFC-kaivinkone: 6 solmun toimintaketjumalli</h1>
-    <p>Rajapintalähtöinen vianhakusimulaattori (P1 Nostopuomi / P2 Kaivuuvarsi) — HTML5/JS-prototyyppi</p>
+    <h1 id="hdr-title"></h1>
+    <p id="hdr-sub"></p>
   </div>
-  <div class="mode-switch">
-    <button id="btn-mode-train" class="active">Harjoitusmoodi</button>
-    <button id="btn-mode-blind">Sokkomoodi (Tentti)</button>
-    <button id="btn-new-random" style="display:none;">Arvo uusi vika</button>
+  <div class="header-controls">
+    <div class="lang-switch" aria-label="Language switch">
+      <button id="btn-lang-fi" class="lang-btn active">FI</button>
+      <button id="btn-lang-en" class="lang-btn">EN</button>
+    </div>
+    <div class="mode-switch">
+      <button id="btn-mode-train" class="active"></button>
+      <button id="btn-mode-blind"></button>
+      <button id="btn-new-random" style="display:none;"></button>
+    </div>
   </div>
 </header>
 
@@ -297,15 +367,13 @@
   <!-- Vikatilan valinta -->
   <section class="card">
     <div id="training-panel">
-      <h2>Valitse simuloitava tila</h2>
+      <h2 id="lbl-select-fault"></h2>
       <div class="fault-bar" id="fault-bar"></div>
     </div>
     <div id="blind-panel" style="display:none;">
       <div class="status-banner" id="blind-banner">
-        <div>
-          <strong>Sokkomoodi aktiivinen:</strong> Vian nimi on piilotettu. Mittaa solmuja napsauttamalla <em>Kiinnitä mittari</em>, säädä ohjausvipua (0 % ↔ 100 %) ja kuormituspyyntöä (165 ↔ 280 bar) ja tee diagnoosi.
-        </div>
-        <div id="blind-score" style="font-weight:700; color:var(--orange);">Mitattuja solmuja: 0 / 6</div>
+        <div id="blind-instructions"></div>
+        <div id="blind-score" style="font-weight:700; color:var(--orange);"></div>
       </div>
     </div>
     <div id="active-status" class="status-banner ok" style="margin-top:10px;"></div>
@@ -313,93 +381,265 @@
 
   <!-- Ohjausparametrit -->
   <section class="card">
-    <h2>Yhteiset ohjaus- ja kuormitusparametrit</h2>
+    <h2 id="lbl-controls-title"></h2>
     <div class="controls-grid">
       <div class="slider-box">
-        <label>Ohjausvipu (Joystick) <strong id="val-joy">100 %</strong></label>
+        <label><span id="lbl-joy"></span> <strong id="val-joy">100 %</strong></label>
         <input type="range" id="ctrl-joy" min="0" max="100" step="5" value="100">
       </div>
       <div class="slider-box">
-        <label>Kuormituspyyntö P1 &amp; P2 <strong id="val-load">165 bar</strong></label>
+        <label><span id="lbl-load"></span> <strong id="val-load">165 bar</strong></label>
         <input type="range" id="ctrl-load" min="0" max="350" step="5" value="165">
       </div>
       <div class="slider-box">
-        <label>Päävaroventtiilin asetus (RV1/2) <strong id="val-rv">350 bar</strong></label>
+        <label><span id="lbl-rv"></span> <strong id="val-rv">350 bar</strong></label>
         <input type="range" id="ctrl-rv" min="250" max="380" step="5" value="350">
       </div>
       <div class="slider-box" style="display:flex; align-items:flex-end; gap:8px;">
-        <button id="btn-preset-idle" style="flex:1;">Vapaakierto (0 %)</button>
-        <button id="btn-preset-165" style="flex:1;">Testi 165 bar</button>
-        <button id="btn-preset-280" style="flex:1;">Testi 280 bar</button>
+        <button id="btn-preset-idle" style="flex:1;"></button>
+        <button id="btn-preset-165" style="flex:1;"></button>
+        <button id="btn-preset-280" style="flex:1;"></button>
       </div>
     </div>
   </section>
 
   <!-- 6 solmun toimintaketju -->
   <section class="card">
-    <h2>Toimintaketju (Input → Muunnos → Output)</h2>
+    <h2 id="lbl-chain-title"></h2>
     <div class="chain-wrapper" id="chain-wrapper"></div>
   </section>
 
   <!-- Käyrästö & Diagnoosipaneeli -->
   <div class="bottom-grid">
     <section class="card">
-      <h2>Pumppujen tuottokäyrät (Q–p)</h2>
+      <h2 id="lbl-chart-title"></h2>
       <canvas id="qp-chart" width="600" height="230"></canvas>
       <div class="legend">
-        <span><i class="dot" style="background:var(--blue);"></i>P1 Nostopuomi (sininen)</span>
-        <span><i class="dot" style="background:var(--orange);"></i>P2 Kaivuuvarsi (oranssi)</span>
+        <span><i class="dot" style="background:var(--blue);"></i><span id="leg-p1"></span></span>
+        <span><i class="dot" style="background:var(--orange);"></i><span id="leg-p2"></span></span>
         <span id="chart-marker-info" style="margin-left:auto; color:var(--text);"></span>
       </div>
     </section>
 
     <section class="card guess-box">
-      <h2>Diagnoosi ja vianhakuvinkki</h2>
+      <h2 id="lbl-diag-title"></h2>
       <div id="guess-area" style="display:none;">
-        <label for="guess-select" style="font-size:0.84rem; color:var(--muted);">Valitse tunnistamasi vika:</label>
+        <label for="guess-select" id="lbl-guess-prompt" style="font-size:0.84rem; color:var(--muted);"></label>
         <div style="display:flex; gap:8px; margin-top:6px;">
           <select id="guess-select" style="flex:1;"></select>
-          <button id="btn-check-guess" class="active">Tarkista</button>
+          <button id="btn-check-guess" class="active"></button>
         </div>
         <div id="guess-feedback" style="margin-top:8px; font-size:0.88rem; font-weight:600;"></div>
       </div>
 
       <div style="margin-top:4px;">
-        <button id="btn-toggle-hint">Näytä Taso 2 -vinkki</button>
-        <div id="hint-box" class="hint-box" style="display:none; margin-top:8px;">
-          <strong>Poissulkulogiikka (Taso 2):</strong><br>
-          1. Kyykkääkö moottorin <strong>RPM</strong> kuormituksessa? → <em>Vika 7 (EPPR-katkos)</em>.<br>
-          2. Pudota ohjausvipu <strong>0 %:iin</strong> (vapaakierto): jos <strong>a1 = 38 bar vs. a2 = 15 bar</strong> → <em>Vika 5 (P1 NFC-vuoto tankkiin)</em>.<br>
-          3. Onko oire yhteinen molemmille pumpuille vai vain toiselle? Yhteinen EPPR-virta (580 mA) → <em>Vika 3</em>; vain P1 leikkaa → <em>Vika 1A</em>; vain P2 ei seuraa vipua → <em>Vika 2</em>.<br>
-          4. Nosta kuormitus <strong>280 bariin</strong>: jos paine jää 240 bariin ja lämpöhäviö nousee jyrkästi → <em>Vika 6 (Päävaroventtiili vuotaa)</em>.
-        </div>
+        <button id="btn-toggle-hint"></button>
+        <div id="hint-box" class="hint-box" style="display:none; margin-top:8px;"></div>
       </div>
 
       <div style="margin-top:auto; font-size:0.8rem; color:var(--muted);">
-        <strong>Simuloidut sykliajat (täysi liike, ohje 4,60 s):</strong><br>
+        <strong id="lbl-cycle-title"></strong><br>
         <span id="cycle-summary"></span>
       </div>
     </section>
   </div>
 </main>
 
+<footer id="site-footer"></footer>
+<div id="copy-toast"></div>
+
 <script>
+// ==================== KOPIONTISUOJA / COPY PROTECTION ====================
+(function () {
+  let toastTimer = null;
+  function showProtectionToast() {
+    const t = document.getElementById('copy-toast');
+    if (!t) return;
+    t.textContent = I18N[state.lang].copyBlocked;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  document.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    showProtectionToast();
+  });
+
+  document.addEventListener('copy', function (e) {
+    e.preventDefault();
+    showProtectionToast();
+  });
+
+  document.addEventListener('dragstart', function (e) {
+    e.preventDefault();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    const key = (e.key || '').toLowerCase();
+    const blockedCtrl = e.ctrlKey && (key === 'c' || key === 'u' || key === 's' || key === 'a');
+    const blockedDev = (e.key === 'F12') || (e.ctrlKey && e.shiftKey && (key === 'i' || key === 'j' || key === 'c'));
+    if (blockedCtrl || blockedDev) {
+      e.preventDefault();
+      showProtectionToast();
+    }
+  });
+})();
+
+// ==================== KIELIPAKETTI / I18N (FI / EN) ====================
+const I18N = {
+  fi: {
+    pageTitle: 'NFC-kaivinkone: 6 solmun toimintaketjumalli',
+    hdrTitle: 'NFC-kaivinkone: 6 solmun toimintaketjumalli',
+    hdrSub: 'Rajapintalähtöinen vianhakusimulaattori (P1 Nostopuomi / P2 Kaivuuvarsi) — HTML5/JS-prototyyppi',
+    modeTrain: 'Harjoitusmoodi',
+    modeBlind: 'Sokkomoodi (Tentti)',
+    newRandom: 'Arvo uusi vika',
+    selectFault: 'Valitse simuloitava tila',
+    blindInstructions: '<strong>Sokkomoodi aktiivinen:</strong> Vian nimi on piilotettu. Mittaa solmuja napsauttamalla <em>Kiinnitä mittari</em>, säädä ohjausvipua (0 % ↔ 100 %) ja kuormituspyyntöä (165 ↔ 280 bar) ja tee diagnoosi.',
+    probedNodes: (c) => `Mitattuja solmuja: ${c} / 6`,
+    activeState: (name, desc) => `<strong>Aktiivinen tila:</strong> ${name} — ${desc}`,
+    controlsTitle: 'Yhteiset ohjaus- ja kuormitusparametrit',
+    lblJoy: 'Ohjausvipu (Joystick)',
+    lblLoad: 'Kuormituspyyntö P1 & P2',
+    lblRv: 'Päävaroventtiilin asetus (RV1/2)',
+    presetIdle: 'Vapaakierto (0 %)',
+    preset165: 'Testi 165 bar',
+    preset280: 'Testi 280 bar',
+    chainTitle: 'Toimintaketju (Input → Muunnos → Output)',
+    chartTitle: 'Pumppujen tuottokäyrät (Q–p)',
+    legP1: 'P1 Nostopuomi (sininen)',
+    legP2: 'P2 Kaivuuvarsi (oranssi)',
+    opPoint: (q1, q2, p) => `Toimintapiste: P1 ${q1} l/m | P2 ${q2} l/m @ ${p} bar`,
+    diagTitle: 'Diagnoosi ja vianhakuvinkki',
+    guessPrompt: 'Valitse tunnistamasi vika:',
+    btnCheck: 'Tarkista',
+    guessCorrect: 'Oikein! Rajapintavika tunnistettu täsmälleen.',
+    guessWrong: (actualName) => `Ei ihan — todellinen vika on: ${actualName}. Kokeile rajata ohjausvivulla (0 % / 100 %) ja kuormalla (280 bar).`,
+    showHint: 'Näytä Taso 2 -vinkki',
+    hideHint: 'Piilota Taso 2 -vinkki',
+    hintHtml: `<strong>Poissulkulogiikka (Taso 2):</strong><br>
+      1. Kyykkääkö moottorin <strong>RPM</strong> kuormituksessa? → <em>Vika 7 (EPPR-katkos)</em>.<br>
+      2. Pudota ohjausvipu <strong>0 %:iin</strong> (vapaakierto): jos <strong>a1 = 38 bar vs. a2 = 15 bar</strong> → <em>Vika 5 (P1 NFC-vuoto tankkiin)</em>.<br>
+      3. Onko oire yhteinen molemmille pumpuille vai vain toiselle? Yhteinen EPPR-virta (580 mA) → <em>Vika 3</em>; vain P1 leikkaa → <em>Vika 1A</em>; vain P2 ei seuraa vipua → <em>Vika 2</em>.<br>
+      4. Nosta kuormitus <strong>280 bariin</strong>: jos paine jää 240 bariin ja lämpöhäviö nousee jyrkästi → <em>Vika 6 (Päävaroventtiili vuotaa)</em>.`,
+    cycleTitle: 'Simuloidut sykliajat (täysi liike, ohje 4,60 s):',
+    cycleSummary: (c1, c2, rpm) => `Nostopuomi P1: ${c1} s | Kaivuuvarsi P2: ${c2} s | Moottori: ${rpm} rpm`,
+    nodeLabel: (id) => `Solmu ${id}`,
+    badgeOk: 'OK',
+    badgeWarn: 'Poikkeama',
+    badgeBad: 'Vika',
+    badgeUnprobed: 'Mittaamatta',
+    noProbe: 'Ei mittaria kiinnitetty',
+    attachProbe: 'Kiinnitä mittari',
+    probeAttached: 'Mittari kiinnitetty',
+    stateOpen: 'Katkos',
+    stateStuckHigh: 'Jumissa korkea',
+    stateNormal: 'Normaali',
+    refLabel: 'Terve ohje:',
+    footer: '© 2026 Teemu Pisto. Kaikki oikeudet pidätetään. Luvaton kopiointi ja jakelu kielletty.',
+    copyBlocked: 'Sisältö on tekijänoikeussuojattu — kopiointi on estetty.'
+  },
+  en: {
+    pageTitle: 'NFC Excavator: 6-Node Functional Chain Model',
+    hdrTitle: 'NFC Excavator: 6-Node Functional Chain Model',
+    hdrSub: 'Interface-driven troubleshooting simulator (P1 Boom / P2 Arm) — HTML5/JS prototype',
+    modeTrain: 'Training Mode',
+    modeBlind: 'Blind Mode (Exam)',
+    newRandom: 'New Random Fault',
+    selectFault: 'Select simulated condition',
+    blindInstructions: '<strong>Blind mode active:</strong> Fault name is hidden. Probe nodes by clicking <em>Attach Gauge</em>, adjust joystick (0 % ↔ 100 %) and load demand (165 ↔ 280 bar), then submit your diagnosis.',
+    probedNodes: (c) => `Probed nodes: ${c} / 6`,
+    activeState: (name, desc) => `<strong>Active state:</strong> ${name} — ${desc}`,
+    controlsTitle: 'Common Control & Load Parameters',
+    lblJoy: 'Joystick Input',
+    lblLoad: 'Load Demand P1 & P2',
+    lblRv: 'Main Relief Setting (RV1/2)',
+    presetIdle: 'Neutral Bypass (0 %)',
+    preset165: 'Test 165 bar',
+    preset280: 'Test 280 bar',
+    chainTitle: 'Functional Chain (Input → Conversion → Output)',
+    chartTitle: 'Pump Flow Curves (Q–p)',
+    legP1: 'P1 Boom (blue)',
+    legP2: 'P2 Arm (orange)',
+    opPoint: (q1, q2, p) => `Operating point: P1 ${q1} l/m | P2 ${q2} l/m @ ${p} bar`,
+    diagTitle: 'Diagnosis & Troubleshooting Hint',
+    guessPrompt: 'Select the identified fault:',
+    btnCheck: 'Check',
+    guessCorrect: 'Correct! Interface fault identified accurately.',
+    guessWrong: (actualName) => `Not quite — actual fault is: ${actualName}. Try isolating with joystick (0 % / 100 %) and load (280 bar).`,
+    showHint: 'Show Level 2 Hint',
+    hideHint: 'Hide Level 2 Hint',
+    hintHtml: `<strong>Elimination Logic (Level 2):</strong><br>
+      1. Does engine <strong>RPM</strong> droop under load? → <em>Fault 7 (EPPR open circuit)</em>.<br>
+      2. Drop joystick to <strong>0 %</strong> (neutral bypass): if <strong>a1 = 38 bar vs. a2 = 15 bar</strong> → <em>Fault 5 (P1 NFC leak to tank)</em>.<br>
+      3. Does the symptom affect both pumps or just one? Common EPPR current (580 mA) → <em>Fault 3</em>; only P1 cuts early → <em>Fault 1A</em>; only P2 fails to track lever → <em>Fault 2</em>.<br>
+      4. Raise load to <strong>280 bar</strong>: if pressure stalls at 240 bar and heat loss spikes → <em>Fault 6 (Main relief valve leaking)</em>.`,
+    cycleTitle: 'Simulated cycle times (full stroke, target 4.60 s):',
+    cycleSummary: (c1, c2, rpm) => `Boom P1: ${c1} s | Arm P2: ${c2} s | Engine: ${rpm} rpm`,
+    nodeLabel: (id) => `Node ${id}`,
+    badgeOk: 'OK',
+    badgeWarn: 'Deviation',
+    badgeBad: 'Fault',
+    badgeUnprobed: 'Unprobed',
+    noProbe: 'No gauge attached',
+    attachProbe: 'Attach Gauge',
+    probeAttached: 'Gauge Attached',
+    stateOpen: 'Open Circuit',
+    stateStuckHigh: 'Stuck High',
+    stateNormal: 'Normal',
+    refLabel: 'Healthy ref:',
+    footer: '© 2026 Teemu Pisto. All rights reserved. Unauthorized copying and redistribution prohibited.',
+    copyBlocked: 'Content is protected by copyright — copying is disabled.'
+  }
+};
+
 const FAULTS = [
-  { id: 'OK', name: 'Terve kone (vertailutila)', desc: 'Kaikki rajapinnat toimivat ohjearvojen mukaisesti.' },
-  { id: '1A', name: 'Vika 1A: P1 vakioteho matala (72 %)', desc: 'Ruuvi 4a/4b säädetty liian alas P1-pumpussa. Nostopuomi hidastuu kuormalla.' },
-  { id: '2',  name: 'Vika 2: P2 NFC-kara jumissa', desc: 'P2:n negatiivisen ohjauksen kara ei liiku normaalisti; P2 ei reagoi vipuun oikein.' },
-  { id: '3',  name: 'Vika 3: EPPR jumissa (580 mA)', desc: 'Sähköinen suhteellisventtiili jumiutunut korkeaan ohjausvirtaan (yhteinen molemmille pumpuille).' },
-  { id: '5',  name: 'Vika 5: P1 NFC-vuoto tankkiin (0 bar)', desc: 'P1:n NFC-ohjaussignaali karkaa tankkiin; vapaakierrolla a1 karkaa ylös (38 bar vs. 15 bar).' },
-  { id: '6',  name: 'Vika 6: Päävaroventtiili vuotaa (240 bar)', desc: 'Varoventtiili aukeaa ennenaikaisesti 240 barissa; paine ei nouse ja energia muuttuu lämmöksi.' },
-  { id: '7',  name: 'Vika 7: EPPR-katkos (0 mA / RPM kyykkää)', desc: 'ECU-virta katkeaa (0 mA), tehonrajoitus häviää ja dieselmoottorin kierrosluku kyykkää.' }
+  {
+    id: 'OK',
+    fi: { name: 'Terve kone (vertailutila)', desc: 'Kaikki rajapinnat toimivat ohjearvojen mukaisesti.' },
+    en: { name: 'Healthy Machine (Baseline)', desc: 'All interfaces operate within nominal specifications.' }
+  },
+  {
+    id: '1A',
+    fi: { name: 'Vika 1A: P1 vakioteho matala (72 %)', desc: 'Ruuvi 4a/4b säädetty liian alas P1-pumpussa. Nostopuomi hidastuu kuormalla.' },
+    en: { name: 'Fault 1A: P1 Constant Power Low (72 %)', desc: 'Screw 4a/4b set too low on P1 pump. Boom slows down under load.' }
+  },
+  {
+    id: '2',
+    fi: { name: 'Vika 2: P2 NFC-kara jumissa', desc: 'P2:n negatiivisen ohjauksen kara ei liiku normaalisti; P2 ei reagoi vipuun oikein.' },
+    en: { name: 'Fault 2: P2 NFC Spool Stuck', desc: 'P2 negative flow control spool fails to move properly; P2 ignores normal lever input.' }
+  },
+  {
+    id: '3',
+    fi: { name: 'Vika 3: EPPR jumissa (580 mA)', desc: 'Sähköinen suhteellisventtiili jumiutunut korkeaan ohjausvirtaan (yhteinen molemmille pumpuille).' },
+    en: { name: 'Fault 3: EPPR Stuck (580 mA)', desc: 'Electro-proportional valve stuck at high control current (affects both pumps).' }
+  },
+  {
+    id: '5',
+    fi: { name: 'Vika 5: P1 NFC-vuoto tankkiin (0 bar)', desc: 'P1:n NFC-ohjaussignaali karkaa tankkiin; vapaakierrolla a1 karkaa ylös (38 bar vs. 15 bar).' },
+    en: { name: 'Fault 5: P1 NFC Leak to Tank (0 bar)', desc: 'P1 NFC signal bleeds to tank; in neutral bypass a1 spikes (38 bar vs. 15 bar).' }
+  },
+  {
+    id: '6',
+    fi: { name: 'Vika 6: Päävaroventtiili vuotaa (240 bar)', desc: 'Varoventtiili aukeaa ennenaikaisesti 240 barissa; paine ei nouse ja energia muuttuu lämmöksi.' },
+    en: { name: 'Fault 6: Main Relief Valve Leaking (240 bar)', desc: 'Relief valve opens early at 240 bar; pressure stalls and energy turns into heat.' }
+  },
+  {
+    id: '7',
+    fi: { name: 'Vika 7: EPPR-katkos (0 mA / RPM kyykkää)', desc: 'ECU-virta katkeaa (0 mA), tehonrajoitus häviää ja dieselmoottorin kierrosluku kyykkää.' },
+    en: { name: 'Fault 7: EPPR Open Circuit (0 mA / RPM Droop)', desc: 'ECU current lost (0 mA), power limiting disappears and diesel engine RPM droops.' }
+  }
 ];
 
 let state = {
+  lang: 'fi', // 'fi' | 'en'
   mode: 'train', // 'train' | 'blind'
   fault: '1A',
   joy: 100,
   load: 165,
   rv: 350,
+  hintShown: false,
   probed: { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false }
 };
 
@@ -418,8 +658,6 @@ function calcEPPR(faultId) {
 }
 
 function calcNFC(faultId, joy) {
-  // Vapaakierrolla (0 %) korkea NFC-paine (a1/a2 ~ 15 bar terveellä)
-  // Viassa 5: P1 vuotaa tankkiin -> signaali 0 bar -> pumppu pyytää täyttä kulmaa -> vapaakierrolla a1 = 38 bar vs a2 = 15 bar
   const frac = joy / 100;
   let a1 = Math.round((15 - 12 * frac) * 10) / 10;
   let a2 = Math.round((15 - 12 * frac) * 10) / 10;
@@ -434,7 +672,6 @@ function calcNFC(faultId, joy) {
 }
 
 function basePumpCurve(pressure, powerFactor) {
-  // Kalibroitu niin, että 165 bar @ 100 % antaa ~153 l/m ja @ 72 % ~109 l/m
   const maxQ = 195;
   const knee = 95 * powerFactor;
   if (pressure <= knee) return maxQ;
@@ -442,19 +679,17 @@ function basePumpCurve(pressure, powerFactor) {
   return Math.max(25, Math.min(maxQ, q));
 }
 
-function calcPumpFlow(faultId, joy, pressure, eppr) {
+function calcPumpFlow(faultId, joy, pressure) {
   const frac = joy / 100;
   let p1Factor = 1.0;
   let p2Factor = 1.0;
 
   if (faultId === '1A') p1Factor = 0.72;
   if (faultId === '3') {
-    // Korkea EPPR rajoittaa molempia pumppuja
     p1Factor = 0.68;
     p2Factor = 0.68;
   }
   if (faultId === '7') {
-    // Katkos poistaa tehonrajoituksen -> pumput ajavat liian raskaalla kulmalla
     p1Factor = 1.22;
     p2Factor = 1.22;
   }
@@ -463,11 +698,9 @@ function calcPumpFlow(faultId, joy, pressure, eppr) {
   let q2 = basePumpCurve(pressure, p2Factor) * (0.18 + 0.82 * frac);
 
   if (faultId === '5') {
-    // P1 ajaa täydellä kulmalla myös vapaakierrolla
     q1 = basePumpCurve(pressure, 1.0);
   }
   if (faultId === '2') {
-    // P2 NFC-kara jumissa: ei seuraa vipua normaalisti, jää puolivälin/pienen kulman lähelle
     q2 = Math.min(q2, 78 * (0.35 + 0.65 * Math.min(frac, 0.5)));
   }
 
@@ -484,7 +717,6 @@ function calcReliefAndMotion(faultId, load, rv, flow, joy) {
   const actualP = Math.min(load, reliefLimit);
   const leaking = (faultId === '6' && load > 240) || load > rv;
 
-  // Skaalattu sykliaika (153 l/m -> ~4.60 s / 5.33 s suhteutettuna testiliikkeeseen)
   const effectiveFrac = Math.max(0.15, joy / 100);
   const cycleP1 = flow.q1 > 5 ? +( (704 / flow.q1) * (1 / Math.max(0.4, effectiveFrac)) * (actualP < load ? 1.45 : 1) ).toFixed(2) : 99.9;
   const cycleP2 = flow.q2 > 5 ? +( (815 / flow.q2) * (1 / Math.max(0.4, effectiveFrac)) * (actualP < load ? 1.45 : 1) ).toFixed(2) : 99.9;
@@ -508,7 +740,6 @@ function calcEngineAndHeat(faultId, relief, flow, joy) {
     rpm = 1860;
   }
 
-  // Lämpöhäviö: normaali kuristus-/hyötysuhdehäviö + varoventtiilin ohivuoto
   let heatKw = hydraulicKw * 0.14;
   if (relief.leaking) {
     heatKw += ((flow.q1 + flow.q2) * relief.actualP) / 600 * 0.65;
@@ -526,21 +757,57 @@ function simulate(faultId) {
   const pilot = calcPilot(state.joy);
   const eppr = calcEPPR(faultId);
   const nfc = calcNFC(faultId, state.joy);
-  const flow = calcPumpFlow(faultId, state.joy, Math.min(state.load, faultId === '6' ? 240 : state.rv), eppr);
+  const flow = calcPumpFlow(faultId, state.joy, Math.min(state.load, faultId === '6' ? 240 : state.rv));
   const relief = calcReliefAndMotion(faultId, state.load, state.rv, flow, state.joy);
   const eng = calcEngineAndHeat(faultId, relief, flow, state.joy);
   return { pilot, eppr, nfc, flow, relief, eng };
 }
 
+function applyStaticTexts() {
+  const t = I18N[state.lang];
+  document.documentElement.lang = state.lang;
+  document.title = t.pageTitle;
+  document.getElementById('hdr-title').textContent = t.hdrTitle;
+  document.getElementById('hdr-sub').textContent = t.hdrSub;
+  document.getElementById('btn-mode-train').textContent = t.modeTrain;
+  document.getElementById('btn-mode-blind').textContent = t.modeBlind;
+  document.getElementById('btn-new-random').textContent = t.newRandom;
+  document.getElementById('lbl-select-fault').textContent = t.selectFault;
+  document.getElementById('blind-instructions').innerHTML = t.blindInstructions;
+  document.getElementById('lbl-controls-title').textContent = t.controlsTitle;
+  document.getElementById('lbl-joy').textContent = t.lblJoy;
+  document.getElementById('lbl-load').textContent = t.lblLoad;
+  document.getElementById('lbl-rv').textContent = t.lblRv;
+  document.getElementById('btn-preset-idle').textContent = t.presetIdle;
+  document.getElementById('btn-preset-165').textContent = t.preset165;
+  document.getElementById('btn-preset-280').textContent = t.preset280;
+  document.getElementById('lbl-chain-title').textContent = t.chainTitle;
+  document.getElementById('lbl-chart-title').textContent = t.chartTitle;
+  document.getElementById('leg-p1').textContent = t.legP1;
+  document.getElementById('leg-p2').textContent = t.legP2;
+  document.getElementById('lbl-diag-title').textContent = t.diagTitle;
+  document.getElementById('lbl-guess-prompt').textContent = t.guessPrompt;
+  document.getElementById('btn-check-guess').textContent = t.btnCheck;
+  document.getElementById('btn-toggle-hint').textContent = state.hintShown ? t.hideHint : t.showHint;
+  document.getElementById('hint-box').innerHTML = t.hintHtml;
+  document.getElementById('lbl-cycle-title').textContent = t.cycleTitle;
+  document.getElementById('site-footer').textContent = t.footer;
+
+  document.getElementById('btn-lang-fi').classList.toggle('active', state.lang === 'fi');
+  document.getElementById('btn-lang-en').classList.toggle('active', state.lang === 'en');
+}
+
 function renderFaultButtons() {
   const bar = document.getElementById('fault-bar');
   const sel = document.getElementById('guess-select');
+  const prevGuess = sel.value;
   bar.innerHTML = '';
   sel.innerHTML = '';
 
   FAULTS.forEach(f => {
+    const label = f[state.lang].name;
     const btn = document.createElement('button');
-    btn.textContent = f.name;
+    btn.textContent = label;
     btn.className = f.id === 'OK' ? 'ok-btn' : 'fault-btn';
     if (state.fault === f.id) btn.classList.add('active');
     btn.onclick = () => {
@@ -551,12 +818,15 @@ function renderFaultButtons() {
 
     const opt = document.createElement('option');
     opt.value = f.id;
-    opt.textContent = f.name;
+    opt.textContent = label;
     sel.appendChild(opt);
   });
+
+  if (prevGuess) sel.value = prevGuess;
 }
 
-function drawChart(actual, expected) {
+function drawChart(actual) {
+  const t = I18N[state.lang];
   const canvas = document.getElementById('qp-chart');
   const ctx = canvas.getContext('2d');
   const w = canvas.width;
@@ -567,7 +837,6 @@ function drawChart(actual, expected) {
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
-  // Grid
   ctx.strokeStyle = '#1f2f4d';
   ctx.lineWidth = 1;
   ctx.font = '11px system-ui';
@@ -595,7 +864,7 @@ function drawChart(actual, expected) {
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     for (let p = 0; p <= 350; p += 10) {
-      const f = calcPumpFlow(state.fault, state.joy, p, actual.eppr);
+      const f = calcPumpFlow(state.fault, state.joy, p);
       const q = isP1 ? f.q1 : f.q2;
       const x = padL + (p / 350) * plotW;
       const y = padT + plotH - (Math.min(q, 240) / 240) * plotH;
@@ -608,7 +877,6 @@ function drawChart(actual, expected) {
   plotCurve('#3b82f6', true);
   plotCurve('#f97316', false);
 
-  // Active point markers
   const curX = padL + (actual.relief.actualP / 350) * plotW;
   const curY1 = padT + plotH - (Math.min(actual.flow.q1, 240) / 240) * plotH;
   const curY2 = padT + plotH - (Math.min(actual.flow.q2, 240) / 240) * plotH;
@@ -627,76 +895,79 @@ function drawChart(actual, expected) {
   ctx.beginPath(); ctx.arc(curX, curY2, 5, 0, Math.PI * 2); ctx.fill();
 
   document.getElementById('chart-marker-info').textContent =
-    `Toimintapiste: P1 ${actual.flow.q1} l/m | P2 ${actual.flow.q2} l/m @ ${actual.relief.actualP} bar`;
+    t.opPoint(actual.flow.q1, actual.flow.q2, actual.relief.actualP);
 }
 
 function renderNodes(actual, expected) {
+  const t = I18N[state.lang];
+  const isFi = state.lang === 'fi';
+
   const nodes = [
     {
       id: 1,
-      title: 'Kuljettaja & esiohjaus',
-      iface: 'Mekaniikka → Esiohjauspaine',
+      title: isFi ? 'Kuljettaja & esiohjaus' : 'Operator & Pilot',
+      iface: isFi ? 'Mekaniikka → Esiohjauspaine' : 'Mechanics → Pilot Pressure',
       status: 'ok',
       metrics: [
-        ['Ohjausvipu', `${actual.pilot.joy} %`],
-        ['Esiohjaus a3', `${actual.pilot.a3} bar`]
+        [isFi ? 'Ohjausvipu' : 'Joystick', `${actual.pilot.joy} %`],
+        [isFi ? 'Esiohjaus a3' : 'Pilot a3', `${actual.pilot.a3} bar`]
       ],
-      expected: `Terve ohje: a3 = ${expected.pilot.a3} bar`
+      expected: `${t.refLabel} a3 = ${expected.pilot.a3} bar`
     },
     {
       id: 2,
-      title: 'Sähköinen ohjaus (ECU)',
-      iface: 'Sähkö → Magneettiventtiili',
+      title: isFi ? 'Sähköinen ohjaus (ECU)' : 'Electronic Control (ECU)',
+      iface: isFi ? 'Sähkö → Magneettiventtiili' : 'Electrical → Solenoid',
       status: actual.eppr.psv !== expected.eppr.psv ? 'bad' : 'ok',
       metrics: [
-        ['EPPR Psv-virta', `${actual.eppr.psv} mA`],
-        ['Tila', actual.eppr.psv === 0 ? 'Katkos' : actual.eppr.psv > 400 ? 'Jumissa korkea' : 'Normaali']
+        [isFi ? 'EPPR Psv-virta' : 'EPPR Psv current', `${actual.eppr.psv} mA`],
+        [isFi ? 'Tila' : 'Status', actual.eppr.psv === 0 ? t.stateOpen : actual.eppr.psv > 400 ? t.stateStuckHigh : t.stateNormal]
       ],
-      expected: `Terve ohje: ${expected.eppr.psv} mA`
+      expected: `${t.refLabel} ${expected.eppr.psv} mA`
     },
     {
       id: 3,
-      title: 'NFC-ohjaussignaali',
-      iface: 'Hydrauliikka → Painetieto',
+      title: isFi ? 'NFC-ohjaussignaali' : 'NFC Control Signal',
+      iface: isFi ? 'Hydrauliikka → Painetieto' : 'Hydraulics → Pressure Signal',
       status: Math.abs(actual.nfc.a1 - expected.nfc.a1) > 4 || Math.abs(actual.nfc.pn1 - expected.nfc.pn1) > 5 ? 'bad' : 'ok',
       metrics: [
-        ['Vapaakierto a1 / a2', `${actual.nfc.a1} / ${actual.nfc.a2} bar`],
-        ['Signaali Pn1 / Pn2', `${actual.nfc.pn1} / ${actual.nfc.pn2} bar`]
+        [isFi ? 'Vapaakierto a1 / a2' : 'Bypass a1 / a2', `${actual.nfc.a1} / ${actual.nfc.a2} bar`],
+        [isFi ? 'Signaali Pn1 / Pn2' : 'Signal Pn1 / Pn2', `${actual.nfc.pn1} / ${actual.nfc.pn2} bar`]
       ],
-      expected: `Terve ohje: a1/a2 = ${expected.nfc.a1}/${expected.nfc.a2} bar`
+      expected: `${t.refLabel} a1/a2 = ${expected.nfc.a1}/${expected.nfc.a2} bar`
     },
     {
       id: 4,
-      title: 'Pumpun säädin & kulma',
-      iface: 'Hydrauliikka → Mekaniikka',
+      title: isFi ? 'Pumpun säädin & kulma' : 'Pump Regulator & Swashplate',
+      iface: isFi ? 'Hydrauliikka → Mekaniikka' : 'Hydraulics → Mechanics',
       status: (Math.abs(actual.flow.q1 - expected.flow.q1) > 15 || Math.abs(actual.flow.q2 - expected.flow.q2) > 15) ? 'bad' : 'ok',
       metrics: [
-        ['Tuotto Q1 (P1)', `${actual.flow.q1} l/m`],
-        ['Tuotto Q2 (P2)', `${actual.flow.q2} l/m`]
+        [isFi ? 'Tuotto Q1 (P1)' : 'Flow Q1 (P1)', `${actual.flow.q1} l/m`],
+        [isFi ? 'Tuotto Q2 (P2)' : 'Flow Q2 (P2)', `${actual.flow.q2} l/m`]
       ],
-      expected: `Terve ohje: ${expected.flow.q1} / ${expected.flow.q2} l/m`
+      expected: `${t.refLabel} ${expected.flow.q1} / ${expected.flow.q2} l/m`
     },
     {
       id: 5,
-      title: 'Paineraja & työliike',
-      iface: 'Hydrauliikka → Mekaniikka',
+      title: isFi ? 'Paineraja & työliike' : 'Pressure Limit & Motion',
+      iface: isFi ? 'Hydrauliikka → Mekaniikka' : 'Hydraulics → Mechanics',
       status: actual.relief.leaking ? 'bad' : (actual.relief.actualP < state.load ? 'warn' : 'ok'),
       metrics: [
-        ['Todellinen paine', `${actual.relief.actualP} bar`],
-        ['Pyyntö / RV', `${state.load} / ${state.rv} bar`]
+        [isFi ? 'Todellinen paine' : 'Actual pressure', `${actual.relief.actualP} bar`],
+        [isFi ? 'Pyyntö / RV' : 'Demand / RV', `${state.load} / ${state.rv} bar`]
       ],
-      expected: `Terve ohje: ${expected.relief.actualP} bar`
+      expected: `${t.refLabel} ${expected.relief.actualP} bar`
     },
     {
       id: 6,
-      title: 'Moottori & lämpöhäviöt',
-      iface: 'Mekaniikka → RPM & Lämpö',
+      title: isFi ? 'Moottori & lämpöhäviöt' : 'Engine & Heat Losses',
+      iface: isFi ? 'Mekaniikka → RPM & Lämpö' : 'Mechanics → RPM & Heat',
       status: actual.eng.rpm < 1750 ? 'bad' : (actual.relief.leaking ? 'warn' : 'ok'),
       metrics: [
-        ['Kierrosluku', `${actual.eng.rpm} rpm`],
-        ['Lämpöhäviö', `${actual.eng.heatKw} kW`]
+        [isFi ? 'Kierrosluku' : 'Engine speed', `${actual.eng.rpm} rpm`],
+        [isFi ? 'Lämpöhäviö' : 'Heat loss', `${actual.eng.heatKw} kW`]
       ],
-      expected: `Terve ohje: ${expected.eng.rpm} rpm | ${expected.eng.heatKw} kW`,
+      expected: `${t.refLabel} ${expected.eng.rpm} rpm | ${expected.eng.heatKw} kW`,
       heatBar: actual.eng.tempRise
     }
   ];
@@ -713,8 +984,8 @@ function renderNodes(actual, expected) {
     card.className = 'node ' + (isVisible ? n.status : '');
 
     const badgeText = isVisible
-      ? (n.status === 'ok' ? 'OK' : n.status === 'warn' ? 'Poikkeama' : 'Vika')
-      : 'Mittaamatta';
+      ? (n.status === 'ok' ? t.badgeOk : n.status === 'warn' ? t.badgeWarn : t.badgeBad)
+      : t.badgeUnprobed;
     const badgeClass = isVisible ? n.status : '';
 
     let metricsHtml = '';
@@ -725,14 +996,14 @@ function renderNodes(actual, expected) {
       }
       metricsHtml += `<div class="expected">${n.expected}</div>`;
     } else {
-      metricsHtml = `<div style="color:var(--muted); font-size:0.78rem; padding:10px 0; text-align:center;">Ei mittaria kiinnitetty</div>`;
+      metricsHtml = `<div style="color:var(--muted); font-size:0.78rem; padding:10px 0; text-align:center;">${t.noProbe}</div>`;
     }
 
     card.innerHTML = `
       <div>
         <div class="node-header">
           <div>
-            <div class="node-num">Solmu ${n.id}</div>
+            <div class="node-num">${t.nodeLabel(n.id)}</div>
             <div class="node-title">${n.title}</div>
             <div class="node-iface">${n.iface}</div>
           </div>
@@ -740,7 +1011,7 @@ function renderNodes(actual, expected) {
         </div>
         <div class="metrics" style="margin-top:8px;">${metricsHtml}</div>
       </div>
-      ${state.mode === 'blind' ? `<button style="width:100%; font-size:0.78rem; padding:6px;">${isVisible ? 'Mittari kiinnitetty' : 'Kiinnitä mittari'}</button>` : ''}
+      ${state.mode === 'blind' ? `<button style="width:100%; font-size:0.78rem; padding:6px;">${isVisible ? t.probeAttached : t.attachProbe}</button>` : ''}
     `;
 
     if (state.mode === 'blind') {
@@ -754,10 +1025,12 @@ function renderNodes(actual, expected) {
     wrap.appendChild(card);
   });
 
-  document.getElementById('blind-score').textContent = `Mitattuja solmuja: ${probedCount} / 6`;
+  document.getElementById('blind-score').textContent = t.probedNodes(probedCount);
 }
 
 function renderAll() {
+  const t = I18N[state.lang];
+  applyStaticTexts();
   renderFaultButtons();
   const actual = simulate(state.fault);
   const expected = simulate('OK');
@@ -771,19 +1044,31 @@ function renderAll() {
   if (state.mode === 'train') {
     banner.style.display = 'flex';
     banner.className = 'status-banner ' + (state.fault === 'OK' ? 'ok' : 'fault');
-    banner.innerHTML = `<div><strong>Aktiivinen tila:</strong> ${activeObj.name} — ${activeObj.desc}</div>`;
+    banner.innerHTML = `<div>${t.activeState(activeObj[state.lang].name, activeObj[state.lang].desc)}</div>`;
   } else {
     banner.style.display = 'none';
   }
 
   renderNodes(actual, expected);
-  drawChart(actual, expected);
+  drawChart(actual);
 
   document.getElementById('cycle-summary').textContent =
-    `Nostopuomi P1: ${actual.relief.cycleP1} s | Kaivuuvarsi P2: ${actual.relief.cycleP2} s | Moottori: ${actual.eng.rpm} rpm`;
+    t.cycleSummary(actual.relief.cycleP1, actual.relief.cycleP2, actual.eng.rpm);
 }
 
-// Event listeners
+// Kielenvaihtopainikkeet
+document.getElementById('btn-lang-fi').onclick = () => {
+  state.lang = 'fi';
+  document.getElementById('guess-feedback').textContent = '';
+  renderAll();
+};
+document.getElementById('btn-lang-en').onclick = () => {
+  state.lang = 'en';
+  document.getElementById('guess-feedback').textContent = '';
+  renderAll();
+};
+
+// Muut tapahtumankuuntelijat
 document.getElementById('ctrl-joy').oninput = e => { state.joy = +e.target.value; renderAll(); };
 document.getElementById('ctrl-load').oninput = e => { state.load = +e.target.value; renderAll(); };
 document.getElementById('ctrl-rv').oninput = e => { state.rv = +e.target.value; renderAll(); };
@@ -837,26 +1122,32 @@ document.getElementById('btn-mode-blind').onclick = () => {
 document.getElementById('btn-new-random').onclick = startRandomBlind;
 
 document.getElementById('btn-check-guess').onclick = () => {
+  const t = I18N[state.lang];
   const g = document.getElementById('guess-select').value;
   const fb = document.getElementById('guess-feedback');
   if (g === state.fault) {
     fb.style.color = 'var(--green)';
-    fb.textContent = 'Oikein! Rajapintavika tunnistettu täsmälleen.';
+    fb.textContent = t.guessCorrect;
   } else {
-    const actualName = FAULTS.find(f => f.id === state.fault).name;
+    const actualName = FAULTS.find(f => f.id === state.fault)[state.lang].name;
     fb.style.color = 'var(--red)';
-    fb.textContent = `Ei ihan — todellinen vika on: ${actualName}. Kokeile rajata ohjausvivulla (0 % / 100 %) ja kuormalla (280 bar).`;
+    fb.textContent = t.guessWrong(actualName);
   }
 };
 
 document.getElementById('btn-toggle-hint').onclick = () => {
-  const box = document.getElementById('hint-box');
-  const shown = box.style.display === 'block';
-  box.style.display = shown ? 'none' : 'block';
-  document.getElementById('btn-toggle-hint').textContent = shown ? 'Näytä Taso 2 -vinkki' : 'Piilota Taso 2 -vinkki';
+  state.hintShown = !state.hintShown;
+  document.getElementById('hint-box').style.display = state.hintShown ? 'block' : 'none';
+  document.getElementById('btn-toggle-hint').textContent = state.hintShown ? I18N[state.lang].hideHint : I18N[state.lang].showHint;
 };
 
 renderAll();
 </script>
 </body>
 </html>
+"""
+
+with open("nfc_toimintaketju_prototyyppi.html", "w", encoding="utf-8") as f:
+    f.write(html_content)
+
+print("Updated nfc_toimintaketju_prototyyppi.html successfully.")

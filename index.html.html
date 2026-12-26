@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NFC-kaivinkone: 6 solmun toimintaketjumalli</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #131e33;
+    --panel-2: #192842;
+    --border: #2a3e63;
+    --text: #e6edf7;
+    --muted: #93a7c6;
+    --blue: #3b82f6;
+    --orange: #f97316;
+    --green: #22c55e;
+    --yellow: #eab308;
+    --red: #ef4444;
+    --neutral: #475569;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.4;
+  }
+  header {
+    padding: 16px 24px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+  }
+  header p {
+    margin: 2px 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .mode-switch {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #22365a; }
+  button.active {
+    background: var(--orange);
+    border-color: var(--orange);
+    color: #fff;
+  }
+  button.fault-btn.active {
+    background: var(--red);
+    border-color: var(--red);
+  }
+  button.ok-btn.active {
+    background: var(--green);
+    border-color: var(--green);
+    color: #06210f;
+  }
+  main {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 16px 20px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    color: var(--text);
+  }
+  .fault-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .status-banner {
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border-left: 4px solid var(--blue);
+    font-size: 0.9rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .status-banner.fault { border-left-color: var(--red); }
+  .status-banner.ok { border-left-color: var(--green); }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+  }
+  .slider-box label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    margin-bottom: 4px;
+    color: var(--muted);
+  }
+  .slider-box label strong { color: var(--text); }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--blue);
+  }
+  .chain-wrapper {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 12px;
+    align-items: stretch;
+  }
+  .node {
+    background: var(--panel-2);
+    border: 2px solid var(--neutral);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    position: relative;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .node.ok { border-color: var(--green); }
+  .node.warn { border-color: var(--yellow); }
+  .node.bad {
+    border-color: var(--red);
+    box-shadow: 0 0 12px rgba(239, 68, 68, 0.25);
+  }
+  .node-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .node-num {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .node-title {
+    font-size: 0.92rem;
+    font-weight: 700;
+    margin: 2px 0;
+  }
+  .node-iface {
+    font-size: 0.75rem;
+    color: var(--orange);
+  }
+  .badge {
+    font-size: 0.7rem;
+    padding: 2px 6px;
+    border-radius: 99px;
+    background: var(--neutral);
+    color: #fff;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .badge.ok { background: var(--green); color: #052e16; }
+  .badge.warn { background: var(--yellow); color: #422006; }
+  .badge.bad { background: var(--red); color: #fff; }
+  .metrics {
+    font-size: 0.82rem;
+    background: rgba(0, 0, 0, 0.22);
+    border-radius: 6px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .metric-row span { color: var(--muted); }
+  .metric-row strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .expected {
+    font-size: 0.73rem;
+    color: var(--muted);
+    border-top: 1px solid rgba(255,255,255,0.08);
+    padding-top: 4px;
+    margin-top: 2px;
+  }
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 16px;
+  }
+  @media (max-width: 900px) {
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+  canvas {
+    width: 100%;
+    height: 230px;
+    background: #0d1628;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    display: block;
+  }
+  .legend {
+    display: flex;
+    gap: 14px;
+    font-size: 0.8rem;
+    margin-top: 6px;
+    color: var(--muted);
+  }
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 4px;
+  }
+  .guess-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  select {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.88rem;
+  }
+  .hint-box {
+    font-size: 0.82rem;
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    border-radius: 8px;
+    padding: 10px;
+    color: #dbeafe;
+  }
+  .heat-bar-bg {
+    width: 100%;
+    height: 10px;
+    background: #0b1220;
+    border-radius: 99px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .heat-bar-fill {
+    height: 100%;
+    width: 10%;
+    background: linear-gradient(90deg, var(--green), var(--yellow), var(--orange), var(--red));
+    transition: width 0.25s;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>NFC-kaivinkone: 6 solmun toimintaketjumalli</h1>
+    <p>Rajapintalähtöinen vianhakusimulaattori (P1 Nostopuomi / P2 Kaivuuvarsi) — HTML5/JS-prototyyppi</p>
+  </div>
+  <div class="mode-switch">
+    <button id="btn-mode-train" class="active">Harjoitusmoodi</button>
+    <button id="btn-mode-blind">Sokkomoodi (Tentti)</button>
+    <button id="btn-new-random" style="display:none;">Arvo uusi vika</button>
+  </div>
+</header>
+
+<main>
+  <!-- Vikatilan valinta -->
+  <section class="card">
+    <div id="training-panel">
+      <h2>Valitse simuloitava tila</h2>
+      <div class="fault-bar" id="fault-bar"></div>
+    </div>
+    <div id="blind-panel" style="display:none;">
+      <div class="status-banner" id="blind-banner">
+        <div>
+          <strong>Sokkomoodi aktiivinen:</strong> Vian nimi on piilotettu. Mittaa solmuja napsauttamalla <em>Kiinnitä mittari</em>, säädä ohjausvipua (0 % ↔ 100 %) ja kuormituspyyntöä (165 ↔ 280 bar) ja tee diagnoosi.
+        </div>
+        <div id="blind-score" style="font-weight:700; color:var(--orange);">Mitattuja solmuja: 0 / 6</div>
+      </div>
+    </div>
+    <div id="active-status" class="status-banner ok" style="margin-top:10px;"></div>
+  </section>
+
+  <!-- Ohjausparametrit -->
+  <section class="card">
+    <h2>Yhteiset ohjaus- ja kuormitusparametrit</h2>
+    <div class="controls-grid">
+      <div class="slider-box">
+        <label>Ohjausvipu (Joystick) <strong id="val-joy">100 %</strong></label>
+        <input type="range" id="ctrl-joy" min="0" max="100" step="5" value="100">
+      </div>
+      <div class="slider-box">
+        <label>Kuormituspyyntö P1 &amp; P2 <strong id="val-load">165 bar</strong></label>
+        <input type="range" id="ctrl-load" min="0" max="350" step="5" value="165">
+      </div>
+      <div class="slider-box">
+        <label>Päävaroventtiilin asetus (RV1/2) <strong id="val-rv">350 bar</strong></label>
+        <input type="range" id="ctrl-rv" min="250" max="380" step="5" value="350">
+      </div>
+      <div class="slider-box" style="display:flex; align-items:flex-end; gap:8px;">
+        <button id="btn-preset-idle" style="flex:1;">Vapaakierto (0 %)</button>
+        <button id="btn-preset-165" style="flex:1;">Testi 165 bar</button>
+        <button id="btn-preset-280" style="flex:1;">Testi 280 bar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 solmun toimintaketju -->
+  <section class="card">
+    <h2>Toimintaketju (Input → Muunnos → Output)</h2>
+    <div class="chain-wrapper" id="chain-wrapper"></div>
+  </section>
+
+  <!-- Käyrästö & Diagnoosipaneeli -->
+  <div class="bottom-grid">
+    <section class="card">
+      <h2>Pumppujen tuottokäyrät (Q–p)</h2>
+      <canvas id="qp-chart" width="600" height="230"></canvas>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--blue);"></i>P1 Nostopuomi (sininen)</span>
+        <span><i class="dot" style="background:var(--orange);"></i>P2 Kaivuuvarsi (oranssi)</span>
+        <span id="chart-marker-info" style="margin-left:auto; color:var(--text);"></span>
+      </div>
+    </section>
+
+    <section class="card guess-box">
+      <h2>Diagnoosi ja vianhakuvinkki</h2>
+      <div id="guess-area" style="display:none;">
+        <label for="guess-select" style="font-size:0.84rem; color:var(--muted);">Valitse tunnistamasi vika:</label>
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <select id="guess-select" style="flex:1;"></select>
+          <button id="btn-check-guess" class="active">Tarkista</button>
+        </div>
+        <div id="guess-feedback" style="margin-top:8px; font-size:0.88rem; font-weight:600;"></div>
+      </div>
+
+      <div style="margin-top:4px;">
+        <button id="btn-toggle-hint">Näytä Taso 2 -vinkki</button>
+        <div id="hint-box" class="hint-box" style="display:none; margin-top:8px;">
+          <strong>Poissulkulogiikka (Taso 2):</strong><br>
+          1. Kyykkääkö moottorin <strong>RPM</strong> kuormituksessa? → <em>Vika 7 (EPPR-katkos)</em>.<br>
+          2. Pudota ohjausvipu <strong>0 %:iin</strong> (vapaakierto): jos <strong>a1 = 38 bar vs. a2 = 15 bar</strong> → <em>Vika 5 (P1 NFC-vuoto tankkiin)</em>.<br>
+          3. Onko oire yhteinen molemmille pumpuille vai vain toiselle? Yhteinen EPPR-virta (580 mA) → <em>Vika 3</em>; vain P1 leikkaa → <em>Vika 1A</em>; vain P2 ei seuraa vipua → <em>Vika 2</em>.<br>
+          4. Nosta kuormitus <strong>280 bariin</strong>: jos paine jää 240 bariin ja lämpöhäviö nousee jyrkästi → <em>Vika 6 (Päävaroventtiili vuotaa)</em>.
+        </div>
+      </div>
+
+      <div style="margin-top:auto; font-size:0.8rem; color:var(--muted);">
+        <strong>Simuloidut sykliajat (täysi liike, ohje 4,60 s):</strong><br>
+        <span id="cycle-summary"></span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+const FAULTS = [
+  { id: 'OK', name: 'Terve kone (vertailutila)', desc: 'Kaikki rajapinnat toimivat ohjearvojen mukaisesti.' },
+  { id: '1A', name: 'Vika 1A: P1 vakioteho matala (72 %)', desc: 'Ruuvi 4a/4b säädetty liian alas P1-pumpussa. Nostopuomi hidastuu kuormalla.' },
+  { id: '2',  name: 'Vika 2: P2 NFC-kara jumissa', desc: 'P2:n negatiivisen ohjauksen kara ei liiku normaalisti; P2 ei reagoi vipuun oikein.' },
+  { id: '3',  name: 'Vika 3: EPPR jumissa (580 mA)', desc: 'Sähköinen suhteellisventtiili jumiutunut korkeaan ohjausvirtaan (yhteinen molemmille pumpuille).' },
+  { id: '5',  name: 'Vika 5: P1 NFC-vuoto tankkiin (0 bar)', desc: 'P1:n NFC-ohjaussignaali karkaa tankkiin; vapaakierrolla a1 karkaa ylös (38 bar vs. 15 bar).' },
+  { id: '6',  name: 'Vika 6: Päävaroventtiili vuotaa (240 bar)', desc: 'Varoventtiili aukeaa ennenaikaisesti 240 barissa; paine ei nouse ja energia muuttuu lämmöksi.' },
+  { id: '7',  name: 'Vika 7: EPPR-katkos (0 mA / RPM kyykkää)', desc: 'ECU-virta katkeaa (0 mA), tehonrajoitus häviää ja dieselmoottorin kierrosluku kyykkää.' }
+];
+
+let state = {
+  mode: 'train', // 'train' | 'blind'
+  fault: '1A',
+  joy: 100,
+  load: 165,
+  rv: 350,
+  probed: { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false }
+};
+
+// Yksinkertaistetut solmufunktiot (puhdas kausaalinen ketju)
+function calcPilot(joy) {
+  return {
+    joy,
+    a3: Math.round((joy / 100) * 40 * 10) / 10
+  };
+}
+
+function calcEPPR(faultId) {
+  if (faultId === '3') return { psv: 580 };
+  if (faultId === '7') return { psv: 0 };
+  return { psv: 220 };
+}
+
+function calcNFC(faultId, joy) {
+  // Vapaakierrolla (0 %) korkea NFC-paine (a1/a2 ~ 15 bar terveellä)
+  // Viassa 5: P1 vuotaa tankkiin -> signaali 0 bar -> pumppu pyytää täyttä kulmaa -> vapaakierrolla a1 = 38 bar vs a2 = 15 bar
+  const frac = joy / 100;
+  let a1 = Math.round((15 - 12 * frac) * 10) / 10;
+  let a2 = Math.round((15 - 12 * frac) * 10) / 10;
+  let pn1 = Math.round((30 * (1 - frac) + 4) * 10) / 10;
+  let pn2 = Math.round((30 * (1 - frac) + 4) * 10) / 10;
+
+  if (faultId === '5') {
+    pn1 = 0;
+    a1 = Math.round((38 - 10 * frac) * 10) / 10;
+  }
+  return { a1, a2, pn1, pn2 };
+}
+
+function basePumpCurve(pressure, powerFactor) {
+  // Kalibroitu niin, että 165 bar @ 100 % antaa ~153 l/m ja @ 72 % ~109 l/m
+  const maxQ = 195;
+  const knee = 95 * powerFactor;
+  if (pressure <= knee) return maxQ;
+  const q = maxQ * (knee / Math.max(pressure, 1)) * 1.29;
+  return Math.max(25, Math.min(maxQ, q));
+}
+
+function calcPumpFlow(faultId, joy, pressure, eppr) {
+  const frac = joy / 100;
+  let p1Factor = 1.0;
+  let p2Factor = 1.0;
+
+  if (faultId === '1A') p1Factor = 0.72;
+  if (faultId === '3') {
+    // Korkea EPPR rajoittaa molempia pumppuja
+    p1Factor = 0.68;
+    p2Factor = 0.68;
+  }
+  if (faultId === '7') {
+    // Katkos poistaa tehonrajoituksen -> pumput ajavat liian raskaalla kulmalla
+    p1Factor = 1.22;
+    p2Factor = 1.22;
+  }
+
+  let q1 = basePumpCurve(pressure, p1Factor) * (0.18 + 0.82 * frac);
+  let q2 = basePumpCurve(pressure, p2Factor) * (0.18 + 0.82 * frac);
+
+  if (faultId === '5') {
+    // P1 ajaa täydellä kulmalla myös vapaakierrolla
+    q1 = basePumpCurve(pressure, 1.0);
+  }
+  if (faultId === '2') {
+    // P2 NFC-kara jumissa: ei seuraa vipua normaalisti, jää puolivälin/pienen kulman lähelle
+    q2 = Math.min(q2, 78 * (0.35 + 0.65 * Math.min(frac, 0.5)));
+  }
+
+  return {
+    q1: Math.round(q1),
+    q2: Math.round(q2),
+    p1Factor,
+    p2Factor
+  };
+}
+
+function calcReliefAndMotion(faultId, load, rv, flow, joy) {
+  const reliefLimit = faultId === '6' ? Math.min(rv, 240) : rv;
+  const actualP = Math.min(load, reliefLimit);
+  const leaking = (faultId === '6' && load > 240) || load > rv;
+
+  // Skaalattu sykliaika (153 l/m -> ~4.60 s / 5.33 s suhteutettuna testiliikkeeseen)
+  const effectiveFrac = Math.max(0.15, joy / 100);
+  const cycleP1 = flow.q1 > 5 ? +( (704 / flow.q1) * (1 / Math.max(0.4, effectiveFrac)) * (actualP < load ? 1.45 : 1) ).toFixed(2) : 99.9;
+  const cycleP2 = flow.q2 > 5 ? +( (815 / flow.q2) * (1 / Math.max(0.4, effectiveFrac)) * (actualP < load ? 1.45 : 1) ).toFixed(2) : 99.9;
+
+  return {
+    actualP,
+    reliefLimit,
+    leaking,
+    cycleP1: Math.min(cycleP1, 99.9),
+    cycleP2: Math.min(cycleP2, 99.9)
+  };
+}
+
+function calcEngineAndHeat(faultId, relief, flow, joy) {
+  const hydraulicKw = ((flow.q1 + flow.q2) * relief.actualP) / 600;
+  let rpm = 1900;
+  if (faultId === '7') {
+    const drop = Math.min(580, Math.round(hydraulicKw * 4.2));
+    rpm = Math.max(1250, 1900 - drop);
+  } else if (relief.actualP > 260 && joy > 50) {
+    rpm = 1860;
+  }
+
+  // Lämpöhäviö: normaali kuristus-/hyötysuhdehäviö + varoventtiilin ohivuoto
+  let heatKw = hydraulicKw * 0.14;
+  if (relief.leaking) {
+    heatKw += ((flow.q1 + flow.q2) * relief.actualP) / 600 * 0.65;
+  }
+  if (faultId === '5' && joy < 20) {
+    heatKw += 12;
+  }
+  heatKw = Math.round(heatKw * 10) / 10;
+  const tempRise = Math.min(100, Math.round((heatKw / 75) * 100));
+
+  return { rpm, heatKw, tempRise };
+}
+
+function simulate(faultId) {
+  const pilot = calcPilot(state.joy);
+  const eppr = calcEPPR(faultId);
+  const nfc = calcNFC(faultId, state.joy);
+  const flow = calcPumpFlow(faultId, state.joy, Math.min(state.load, faultId === '6' ? 240 : state.rv), eppr);
+  const relief = calcReliefAndMotion(faultId, state.load, state.rv, flow, state.joy);
+  const eng = calcEngineAndHeat(faultId, relief, flow, state.joy);
+  return { pilot, eppr, nfc, flow, relief, eng };
+}
+
+function renderFaultButtons() {
+  const bar = document.getElementById('fault-bar');
+  const sel = document.getElementById('guess-select');
+  bar.innerHTML = '';
+  sel.innerHTML = '';
+
+  FAULTS.forEach(f => {
+    const btn = document.createElement('button');
+    btn.textContent = f.name;
+    btn.className = f.id === 'OK' ? 'ok-btn' : 'fault-btn';
+    if (state.fault === f.id) btn.classList.add('active');
+    btn.onclick = () => {
+      state.fault = f.id;
+      renderAll();
+    };
+    bar.appendChild(btn);
+
+    const opt = document.createElement('option');
+    opt.value = f.id;
+    opt.textContent = f.name;
+    sel.appendChild(opt);
+  });
+}
+
+function drawChart(actual, expected) {
+  const canvas = document.getElementById('qp-chart');
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const padL = 44, padR = 16, padT = 16, padB = 30;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  // Grid
+  ctx.strokeStyle = '#1f2f4d';
+  ctx.lineWidth = 1;
+  ctx.font = '11px system-ui';
+  ctx.fillStyle = '#93a7c6';
+
+  for (let p = 0; p <= 350; p += 50) {
+    const x = padL + (p / 350) * plotW;
+    ctx.beginPath();
+    ctx.moveTo(x, padT);
+    ctx.lineTo(x, padT + plotH);
+    ctx.stroke();
+    ctx.fillText(p + ' b', x - 12, h - 10);
+  }
+  for (let q = 0; q <= 240; q += 60) {
+    const y = padT + plotH - (q / 240) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(padL + plotW, y);
+    ctx.stroke();
+    ctx.fillText(q + '', 8, y + 4);
+  }
+
+  function plotCurve(color, isP1) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let p = 0; p <= 350; p += 10) {
+      const f = calcPumpFlow(state.fault, state.joy, p, actual.eppr);
+      const q = isP1 ? f.q1 : f.q2;
+      const x = padL + (p / 350) * plotW;
+      const y = padT + plotH - (Math.min(q, 240) / 240) * plotH;
+      if (p === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  plotCurve('#3b82f6', true);
+  plotCurve('#f97316', false);
+
+  // Active point markers
+  const curX = padL + (actual.relief.actualP / 350) * plotW;
+  const curY1 = padT + plotH - (Math.min(actual.flow.q1, 240) / 240) * plotH;
+  const curY2 = padT + plotH - (Math.min(actual.flow.q2, 240) / 240) * plotH;
+
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(curX, padT);
+  ctx.lineTo(curX, padT + plotH);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#3b82f6';
+  ctx.beginPath(); ctx.arc(curX, curY1, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f97316';
+  ctx.beginPath(); ctx.arc(curX, curY2, 5, 0, Math.PI * 2); ctx.fill();
+
+  document.getElementById('chart-marker-info').textContent =
+    `Toimintapiste: P1 ${actual.flow.q1} l/m | P2 ${actual.flow.q2} l/m @ ${actual.relief.actualP} bar`;
+}
+
+function renderNodes(actual, expected) {
+  const nodes = [
+    {
+      id: 1,
+      title: 'Kuljettaja & esiohjaus',
+      iface: 'Mekaniikka → Esiohjauspaine',
+      status: 'ok',
+      metrics: [
+        ['Ohjausvipu', `${actual.pilot.joy} %`],
+        ['Esiohjaus a3', `${actual.pilot.a3} bar`]
+      ],
+      expected: `Terve ohje: a3 = ${expected.pilot.a3} bar`
+    },
+    {
+      id: 2,
+      title: 'Sähköinen ohjaus (ECU)',
+      iface: 'Sähkö → Magneettiventtiili',
+      status: actual.eppr.psv !== expected.eppr.psv ? 'bad' : 'ok',
+      metrics: [
+        ['EPPR Psv-virta', `${actual.eppr.psv} mA`],
+        ['Tila', actual.eppr.psv === 0 ? 'Katkos' : actual.eppr.psv > 400 ? 'Jumissa korkea' : 'Normaali']
+      ],
+      expected: `Terve ohje: ${expected.eppr.psv} mA`
+    },
+    {
+      id: 3,
+      title: 'NFC-ohjaussignaali',
+      iface: 'Hydrauliikka → Painetieto',
+      status: Math.abs(actual.nfc.a1 - expected.nfc.a1) > 4 || Math.abs(actual.nfc.pn1 - expected.nfc.pn1) > 5 ? 'bad' : 'ok',
+      metrics: [
+        ['Vapaakierto a1 / a2', `${actual.nfc.a1} / ${actual.nfc.a2} bar`],
+        ['Signaali Pn1 / Pn2', `${actual.nfc.pn1} / ${actual.nfc.pn2} bar`]
+      ],
+      expected: `Terve ohje: a1/a2 = ${expected.nfc.a1}/${expected.nfc.a2} bar`
+    },
+    {
+      id: 4,
+      title: 'Pumpun säädin & kulma',
+      iface: 'Hydrauliikka → Mekaniikka',
+      status: (Math.abs(actual.flow.q1 - expected.flow.q1) > 15 || Math.abs(actual.flow.q2 - expected.flow.q2) > 15) ? 'bad' : 'ok',
+      metrics: [
+        ['Tuotto Q1 (P1)', `${actual.flow.q1} l/m`],
+        ['Tuotto Q2 (P2)', `${actual.flow.q2} l/m`]
+      ],
+      expected: `Terve ohje: ${expected.flow.q1} / ${expected.flow.q2} l/m`
+    },
+    {
+      id: 5,
+      title: 'Paineraja & työliike',
+      iface: 'Hydrauliikka → Mekaniikka',
+      status: actual.relief.leaking ? 'bad' : (actual.relief.actualP < state.load ? 'warn' : 'ok'),
+      metrics: [
+        ['Todellinen paine', `${actual.relief.actualP} bar`],
+        ['Pyyntö / RV', `${state.load} / ${state.rv} bar`]
+      ],
+      expected: `Terve ohje: ${expected.relief.actualP} bar`
+    },
+    {
+      id: 6,
+      title: 'Moottori & lämpöhäviöt',
+      iface: 'Mekaniikka → RPM & Lämpö',
+      status: actual.eng.rpm < 1750 ? 'bad' : (actual.relief.leaking ? 'warn' : 'ok'),
+      metrics: [
+        ['Kierrosluku', `${actual.eng.rpm} rpm`],
+        ['Lämpöhäviö', `${actual.eng.heatKw} kW`]
+      ],
+      expected: `Terve ohje: ${expected.eng.rpm} rpm | ${expected.eng.heatKw} kW`,
+      heatBar: actual.eng.tempRise
+    }
+  ];
+
+  const wrap = document.getElementById('chain-wrapper');
+  wrap.innerHTML = '';
+
+  let probedCount = 0;
+  nodes.forEach(n => {
+    const isVisible = state.mode === 'train' || state.probed[n.id];
+    if (state.probed[n.id]) probedCount++;
+
+    const card = document.createElement('div');
+    card.className = 'node ' + (isVisible ? n.status : '');
+
+    const badgeText = isVisible
+      ? (n.status === 'ok' ? 'OK' : n.status === 'warn' ? 'Poikkeama' : 'Vika')
+      : 'Mittaamatta';
+    const badgeClass = isVisible ? n.status : '';
+
+    let metricsHtml = '';
+    if (isVisible) {
+      metricsHtml = n.metrics.map(m => `<div class="metric-row"><span>${m[0]}</span><strong>${m[1]}</strong></div>`).join('');
+      if (n.heatBar !== undefined) {
+        metricsHtml += `<div class="heat-bar-bg" style="margin-top:4px;"><div class="heat-bar-fill" style="width:${n.heatBar}%"></div></div>`;
+      }
+      metricsHtml += `<div class="expected">${n.expected}</div>`;
+    } else {
+      metricsHtml = `<div style="color:var(--muted); font-size:0.78rem; padding:10px 0; text-align:center;">Ei mittaria kiinnitetty</div>`;
+    }
+
+    card.innerHTML = `
+      <div>
+        <div class="node-header">
+          <div>
+            <div class="node-num">Solmu ${n.id}</div>
+            <div class="node-title">${n.title}</div>
+            <div class="node-iface">${n.iface}</div>
+          </div>
+          <span class="badge ${badgeClass}">${badgeText}</span>
+        </div>
+        <div class="metrics" style="margin-top:8px;">${metricsHtml}</div>
+      </div>
+      ${state.mode === 'blind' ? `<button style="width:100%; font-size:0.78rem; padding:6px;">${isVisible ? 'Mittari kiinnitetty' : 'Kiinnitä mittari'}</button>` : ''}
+    `;
+
+    if (state.mode === 'blind') {
+      const b = card.querySelector('button');
+      b.onclick = () => {
+        state.probed[n.id] = true;
+        renderAll();
+      };
+    }
+
+    wrap.appendChild(card);
+  });
+
+  document.getElementById('blind-score').textContent = `Mitattuja solmuja: ${probedCount} / 6`;
+}
+
+function renderAll() {
+  renderFaultButtons();
+  const actual = simulate(state.fault);
+  const expected = simulate('OK');
+
+  document.getElementById('val-joy').textContent = state.joy + ' %';
+  document.getElementById('val-load').textContent = state.load + ' bar';
+  document.getElementById('val-rv').textContent = state.rv + ' bar';
+
+  const activeObj = FAULTS.find(f => f.id === state.fault);
+  const banner = document.getElementById('active-status');
+  if (state.mode === 'train') {
+    banner.style.display = 'flex';
+    banner.className = 'status-banner ' + (state.fault === 'OK' ? 'ok' : 'fault');
+    banner.innerHTML = `<div><strong>Aktiivinen tila:</strong> ${activeObj.name} — ${activeObj.desc}</div>`;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  renderNodes(actual, expected);
+  drawChart(actual, expected);
+
+  document.getElementById('cycle-summary').textContent =
+    `Nostopuomi P1: ${actual.relief.cycleP1} s | Kaivuuvarsi P2: ${actual.relief.cycleP2} s | Moottori: ${actual.eng.rpm} rpm`;
+}
+
+// Event listeners
+document.getElementById('ctrl-joy').oninput = e => { state.joy = +e.target.value; renderAll(); };
+document.getElementById('ctrl-load').oninput = e => { state.load = +e.target.value; renderAll(); };
+document.getElementById('ctrl-rv').oninput = e => { state.rv = +e.target.value; renderAll(); };
+
+document.getElementById('btn-preset-idle').onclick = () => {
+  state.joy = 0; document.getElementById('ctrl-joy').value = 0; renderAll();
+};
+document.getElementById('btn-preset-165').onclick = () => {
+  state.joy = 100; state.load = 165;
+  document.getElementById('ctrl-joy').value = 100;
+  document.getElementById('ctrl-load').value = 165;
+  renderAll();
+};
+document.getElementById('btn-preset-280').onclick = () => {
+  state.joy = 100; state.load = 280;
+  document.getElementById('ctrl-joy').value = 100;
+  document.getElementById('ctrl-load').value = 280;
+  renderAll();
+};
+
+document.getElementById('btn-mode-train').onclick = () => {
+  state.mode = 'train';
+  document.getElementById('btn-mode-train').classList.add('active');
+  document.getElementById('btn-mode-blind').classList.remove('active');
+  document.getElementById('btn-new-random').style.display = 'none';
+  document.getElementById('training-panel').style.display = 'block';
+  document.getElementById('blind-panel').style.display = 'none';
+  document.getElementById('guess-area').style.display = 'none';
+  renderAll();
+};
+
+function startRandomBlind() {
+  const pool = FAULTS.filter(f => f.id !== 'OK');
+  state.fault = pool[Math.floor(Math.random() * pool.length)].id;
+  state.probed = { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false };
+  document.getElementById('guess-feedback').textContent = '';
+  renderAll();
+}
+
+document.getElementById('btn-mode-blind').onclick = () => {
+  state.mode = 'blind';
+  document.getElementById('btn-mode-blind').classList.add('active');
+  document.getElementById('btn-mode-train').classList.remove('active');
+  document.getElementById('btn-new-random').style.display = 'inline-block';
+  document.getElementById('training-panel').style.display = 'none';
+  document.getElementById('blind-panel').style.display = 'block';
+  document.getElementById('guess-area').style.display = 'block';
+  startRandomBlind();
+};
+
+document.getElementById('btn-new-random').onclick = startRandomBlind;
+
+document.getElementById('btn-check-guess').onclick = () => {
+  const g = document.getElementById('guess-select').value;
+  const fb = document.getElementById('guess-feedback');
+  if (g === state.fault) {
+    fb.style.color = 'var(--green)';
+    fb.textContent = 'Oikein! Rajapintavika tunnistettu täsmälleen.';
+  } else {
+    const actualName = FAULTS.find(f => f.id === state.fault).name;
+    fb.style.color = 'var(--red)';
+    fb.textContent = `Ei ihan — todellinen vika on: ${actualName}. Kokeile rajata ohjausvivulla (0 % / 100 %) ja kuormalla (280 bar).`;
+  }
+};
+
+document.getElementById('btn-toggle-hint').onclick = () => {
+  const box = document.getElementById('hint-box');
+  const shown = box.style.display === 'block';
+  box.style.display = shown ? 'none' : 'block';
+  document.getElementById('btn-toggle-hint').textContent = shown ? 'Näytä Taso 2 -vinkki' : 'Piilota Taso 2 -vinkki';
+};
+
+renderAll();
+</script>
+</body>
+</html>
